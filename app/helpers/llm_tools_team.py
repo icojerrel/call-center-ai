@@ -6,9 +6,8 @@ from azure.ai.inference.models import ChatCompletionsToolDefinition
 from app.helpers.cache import lru_acache
 from app.helpers.config import CONFIG
 from app.helpers.llm_tools import DefaultPlugin
-from app.helpers.llm_utils import add_customer_response
-from app.helpers.team_audit import record_team_handoff
 from app.helpers.llm_utils import _function_schema
+from app.helpers.team_audit import record_team_handoff
 from app.helpers.team_routing import (
     HandoffError,
     perform_handoff,
@@ -18,6 +17,11 @@ from app.helpers.team_routing import (
 
 
 class TeamAwarePlugin(DefaultPlugin):
+    """
+    Uitbreiding op DefaultPlugin met multi-agent routing en handoffs.
+    Claim-data blijft op CallStateModel; active_agent_id en handoff_history delen teamstatus.
+    """
+
     @lru_acache()
     async def to_openai(
         self,
@@ -38,18 +42,7 @@ class TeamAwarePlugin(DefaultPlugin):
                 for func in functions
             ]
         )
-    """
-    Uitbreiding op DefaultPlugin met multi-agent routing en handoffs.
-    Claim-data blijft op CallStateModel; active_agent_id en handoff_history delen teamstatus.
-    """
 
-    @add_customer_response(
-        [
-            "Ik verbind je door met een collega die je beter kan helpen.",
-            "Eén moment, ik schakel over naar de juiste specialist.",
-            "Ik geef je dossier door aan mijn teamgenoot.",
-        ]
-    )
     async def handoff_to_agent(
         self,
         target_agent_id: Annotated[
@@ -73,6 +66,20 @@ class TeamAwarePlugin(DefaultPlugin):
             str,
             "Samenvatting voor de volgende agent: feiten, claimstatus, open punten.",
         ],
+        customer_response: Annotated[
+            str,
+            """
+            Phrase used to confirm the handoff, in the same language as the customer.
+
+            # Rules
+            - Present tense, one short sentence
+            - Only phrase a successful transfer to the target agent
+
+            # Examples
+            - Ik schakel je door naar onze specialist.
+            - Een moment, ik geef je door aan mijn collega.
+            """,
+        ],
     ) -> str:
         """
         Gebruik wanneer een andere AI-agent in het team het gesprek beter kan voortzetten.
@@ -95,10 +102,12 @@ class TeamAwarePlugin(DefaultPlugin):
         if not team.enabled:
             return "Team handoffs are disabled in configuration"
 
+        source_agent_id = resolve_active_agent_id(team, self.call.active_agent_id)
+
         try:
             new_agent_id, record = perform_handoff(
                 team,
-                from_agent_id=self.call.active_agent_id,
+                from_agent_id=source_agent_id,
                 to_agent_id=target_agent_id,
                 reason=reason,
                 summary=summary,
@@ -115,6 +124,8 @@ class TeamAwarePlugin(DefaultPlugin):
                 record,
                 team_name=team.name,
             )
+
+        await self.tts_callback(customer_response)
 
         next_agent = team.agent_by_id(new_agent_id)
         addon = (

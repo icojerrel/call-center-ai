@@ -1,4 +1,4 @@
-from app.helpers.config_models.team import TeamAgentModel, TeamModel
+from app.helpers.config_models.team import TeamModel
 from app.models.team import HandoffRecordModel
 
 
@@ -17,7 +17,10 @@ def can_handoff(team: TeamModel, from_agent_id: str, to_agent_id: str) -> bool:
     from_agent = team.agent_by_id(from_agent_id)
     if not from_agent:
         return False
-    return to_agent_id in from_agent.handoff_to and team.agent_by_id(to_agent_id)
+    return (
+        to_agent_id in from_agent.handoff_to
+        and team.agent_by_id(to_agent_id) is not None
+    )
 
 
 def perform_handoff(
@@ -33,6 +36,9 @@ def perform_handoff(
     """
     if not team.enabled:
         raise HandoffError("Teamfunctie is niet ingeschakeld")
+
+    if from_agent_id and not team.agent_by_id(from_agent_id):
+        raise HandoffError(f"Onbekende bronagent '{from_agent_id}'")
 
     resolved_from = resolve_active_agent_id(team, from_agent_id)
     to_agent = team.agent_by_id(to_agent_id)
@@ -61,6 +67,13 @@ def agent_display(team: TeamModel, agent_id: str) -> str:
     if not agent:
         return agent_id
     return f"{agent.name} ({agent.role.value})"
+
+
+def active_agent_prompt_addon(team: TeamModel, agent_id: str) -> str:
+    agent = team.agent_by_id(agent_id)
+    if not agent or not agent.system_prompt_addon:
+        return ""
+    return agent.system_prompt_addon
 
 
 def team_roster_for_llm(team: TeamModel, current_agent_id: str) -> str:

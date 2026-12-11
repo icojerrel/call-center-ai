@@ -24,7 +24,7 @@ async def record_team_handoff(
         call_id=str(call.call_id),
         from_agent_id=record.from_agent_id,
         to_agent_id=record.to_agent_id,
-        reason=record.reason,
-        summary=record.summary,
+        reason_length=len(record.reason),
+        summary_length=len(record.summary),
         at=record.at.isoformat(),
     )

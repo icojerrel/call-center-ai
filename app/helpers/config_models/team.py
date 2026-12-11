@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class AgentRoleEnum(str, Enum):
@@ -16,10 +16,21 @@ class AgentRoleEnum(str, Enum):
 class TeamAgentModel(BaseModel):
     """Eén virtuele medewerker in het team."""
 
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(
         description="Stabiele sleutel voor routing en handoffs, bijv. 'intake-nl'.",
         min_length=1,
     )
+
+    @field_validator("id")
+    @classmethod
+    def _strip_id(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            msg = "agent id mag niet leeg zijn"
+            raise ValueError(msg)
+        return stripped
     name: str
     role: AgentRoleEnum
     description: str
@@ -39,6 +50,8 @@ class TeamAgentModel(BaseModel):
 
 class TeamModel(BaseModel):
     """Configuratie van een multi-agent callcenter-team."""
+
+    model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
     name: str = "default"
@@ -64,7 +77,11 @@ class TeamModel(BaseModel):
             msg = "team.enabled vereist precies één agent met entry_point: true"
             raise ValueError(msg)
         agent_set = set(ids)
+        entry_id = entry_points[0].id
         for agent in self.agents:
+            if agent.id in agent.handoff_to:
+                msg = f"agent '{agent.id}' mag niet naar zichzelf handoffen"
+                raise ValueError(msg)
             unknown = set(agent.handoff_to) - agent_set
             if unknown:
                 msg = (
@@ -72,6 +89,15 @@ class TeamModel(BaseModel):
                     f"{sorted(unknown)}"
                 )
                 raise ValueError(msg)
+
+        reachable = _reachable_agent_ids(self.agents, entry_id)
+        unreachable = agent_set - reachable
+        if unreachable:
+            msg = (
+                "agents niet bereikbaar vanaf entry_point via handoff_to: "
+                f"{sorted(unreachable)}"
+            )
+            raise ValueError(msg)
         return self
 
     def agent_by_id(self, agent_id: str) -> TeamAgentModel | None:
@@ -82,3 +108,22 @@ class TeamModel(BaseModel):
             if agent.entry_point:
                 return agent
         raise ValueError("Geen entry_point-agent geconfigureerd")
+
+
+def _reachable_agent_ids(
+    agents: list[TeamAgentModel],
+    entry_id: str,
+) -> set[str]:
+    by_id = {agent.id: agent for agent in agents}
+    seen: set[str] = set()
+    queue = [entry_id]
+    while queue:
+        current = queue.pop(0)
+        if current in seen:
+            continue
+        seen.add(current)
+        agent = by_id.get(current)
+        if not agent:
+            continue
+        queue.extend(agent.handoff_to)
+    return seen

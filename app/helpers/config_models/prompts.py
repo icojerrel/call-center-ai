@@ -89,6 +89,9 @@ class LlmModel(BaseModel):
         ## Reminders
         A list of reminders to help remember to do something: {reminders}
 
+        ## Team agent focus
+        {team_agent_focus}
+
         # How to handle the conversation
 
         ## New conversation
@@ -330,10 +333,26 @@ class LlmModel(BaseModel):
     def chat_system(
         self, call: CallStateModel, trainings: list[TrainingModel]
     ) -> list[SystemMessage]:
+        from app.helpers.config import CONFIG
+        from app.helpers.team_routing import (
+            active_agent_prompt_addon,
+            resolve_active_agent_id,
+        )
         from app.models.message import (
             ActionEnum as MessageActionEnum,
             StyleEnum as MessageStyleEnum,
         )
+
+        team_agent_focus = "Not applicable."
+        if CONFIG.team.enabled:
+            agent_id = resolve_active_agent_id(CONFIG.team, call.active_agent_id)
+            addon = active_agent_prompt_addon(CONFIG.team, agent_id)
+            agent = CONFIG.team.agent_by_id(agent_id)
+            label = f"{agent.name} ({agent.role.value})" if agent else agent_id
+            team_agent_focus = (
+                f"Actieve agent: {label}."
+                + (f" {addon}" if addon else "")
+            )
 
         return self._messages(
             self._format(
@@ -347,6 +366,7 @@ class LlmModel(BaseModel):
                 .decode(),
                 styles=", ".join([style.value for style in MessageStyleEnum]),
                 task=call.initiate.task,
+                team_agent_focus=team_agent_focus,
                 trainings=trainings,
             ),
             call=call,
