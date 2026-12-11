@@ -7,6 +7,41 @@ conversation:
     bot_company: Contoso
     bot_name: Robert
 
+# Optioneel: multi-agent team (handoffs via LLM-tool handoff_to_agent)
+team:
+  enabled: true
+  name: contoso-enterprise-nl
+  audit_handoffs: true
+  agents:
+    - id: intake
+      name: Lotte
+      role: triage
+      entry_point: true
+      description: Eerste lijn; intake, identificatie en routering.
+      system_prompt_addon: Houd antwoorden kort; verzamel alleen kerngegevens voor routing.
+      handoff_to:
+        - claims-specialist
+        - compliance-review
+        - human-queue
+    - id: claims-specialist
+      name: Sam
+      role: specialist
+      description: Volledige schade- en claimafhandeling.
+      handoff_to:
+        - compliance-review
+        - human-queue
+    - id: compliance-review
+      name: Noor
+      role: compliance
+      description: GDPR, fraude en escalaties met auditvereisten.
+      handoff_to:
+        - human-queue
+    - id: human-queue
+      name: Menselijke agent
+      role: human_escalation
+      description: Warme overdracht naar fysiek callcenter; gebruik talk_to_human voor telefonie.
+      handoff_to: []
+
 communication_services:
   access_key: xxx
   call_queue_name: call-33612345678

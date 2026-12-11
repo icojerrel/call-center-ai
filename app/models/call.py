@@ -22,6 +22,7 @@ from app.models.message import (
 from app.models.next import NextModel
 from app.models.reminder import ReminderModel
 from app.models.synthesis import SynthesisModel
+from app.models.team import HandoffRecordModel
 from app.models.training import TrainingModel
 
 
@@ -43,6 +44,8 @@ class CallGetModel(BaseModel):
     next: NextModel | None = None
     reminders: list[ReminderModel] = []
     synthesis: SynthesisModel | None = None
+    active_agent_id: str | None = None
+    handoff_history: list[HandoffRecordModel] = []
 
     @field_validator("claim")
     @classmethod
