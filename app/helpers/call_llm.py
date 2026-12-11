@@ -27,6 +27,7 @@ from app.helpers.features import (
     vad_silence_timeout_ms,
 )
 from app.helpers.llm_tools import DefaultPlugin
+from app.helpers.llm_tools_team import TeamAwarePlugin
 from app.helpers.llm_worker import (
     MaximumTokensReachedError,
     SafetyCheckError,
@@ -476,7 +477,8 @@ async def _generate_chat_completion(  # noqa: PLR0913, PLR0912, PLR0915
     )
 
     # Build plugins
-    plugins = DefaultPlugin(
+    plugin_cls = TeamAwarePlugin if CONFIG.team.enabled else DefaultPlugin
+    plugins = plugin_cls(
         call=call,
         client=client,
         post_callback=post_callback,

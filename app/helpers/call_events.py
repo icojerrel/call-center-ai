@@ -136,6 +136,10 @@ async def on_call_connected(
     ):
         call.in_progress = True
         call.recognition_retry = 0
+        if CONFIG.team.enabled and not call.active_agent_id:
+            from app.helpers.team_routing import resolve_active_agent_id
+
+            call.active_agent_id = resolve_active_agent_id(CONFIG.team, None)
         call.messages.append(
             MessageModel(
                 action=MessageActionEnum.CALL,
