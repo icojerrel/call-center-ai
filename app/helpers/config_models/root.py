@@ -19,6 +19,7 @@ from app.helpers.config_models.prompts import PromptsModel
 from app.helpers.config_models.queue import QueueModel
 from app.helpers.config_models.resources import ResourcesModel
 from app.helpers.config_models.sms import SmsModel
+from app.helpers.config_models.team import TeamModel
 
 
 class RootModel(BaseSettings):
@@ -53,6 +54,7 @@ class RootModel(BaseSettings):
     )  # Compatibility with v7
     app_configuration: AppConfigurationModel
     queue: QueueModel
+    team: TeamModel = TeamModel()  # Multi-agent callcenter-team (standaard uit)
 
     @classmethod
     def settings_customise_sources(
