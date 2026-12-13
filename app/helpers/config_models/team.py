@@ -1,6 +1,15 @@
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+
+from app.helpers.llm_tool_names import KNOWN_LLM_TOOL_NAMES
 
 
 class AgentRoleEnum(str, Enum):
@@ -11,6 +20,22 @@ class AgentRoleEnum(str, Enum):
     COMPLIANCE = "compliance"
     SUPERVISOR = "supervisor"
     HUMAN_ESCALATION = "human_escalation"
+
+
+class TeamAgentPolicyModel(BaseModel):
+    """
+    Enterprise-beleid per agent (override van rol-defaults).
+
+    Voor compliance: `send_sms` is standaard geblokkeerd; zet `allow_send_sms: true`
+    alleen als het beleid expliciet SMS na audit toestaat.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    allow_send_sms: bool = Field(
+        default=False,
+        description="Staat send_sms toe voor compliance-agents (override rol-blacklist).",
+    )
 
 
 class TeamAgentModel(BaseModel):
@@ -31,12 +56,29 @@ class TeamAgentModel(BaseModel):
             msg = "agent id mag niet leeg zijn"
             raise ValueError(msg)
         return stripped
+
     name: str
     role: AgentRoleEnum
     description: str
-    system_prompt_addon: str | None = Field(
+    prompt_addon: str | None = Field(
         default=None,
-        description="Optionele aanvulling op het systeemprompt voor deze agent.",
+        description="Korte aanvulling op het systeemprompt voor de actieve agent.",
+        validation_alias=AliasChoices("prompt_addon", "system_prompt_addon"),
+    )
+    chat_system_fragment: str | None = Field(
+        default=None,
+        description=(
+            "Optioneel dedicated chat_system-blok (meerdere regels) voor deze agent; "
+            "wordt onder Team agent focus ingevoegd wanneer de agent actief is."
+        ),
+    )
+    tool_blacklist: list[str] = Field(
+        default_factory=list,
+        description="LLM-toolnamen die deze agent niet mag aanroepen (naast rol-defaults).",
+    )
+    policy: TeamAgentPolicyModel = Field(
+        default_factory=TeamAgentPolicyModel,
+        description="Beleidsflags die rol-default blacklists kunnen overrulen.",
     )
     handoff_to: list[str] = Field(
         default_factory=list,
@@ -46,6 +88,18 @@ class TeamAgentModel(BaseModel):
         default=False,
         description="Eerste agent bij start van het gesprek (exact één verplicht als team actief).",
     )
+
+    @field_validator("tool_blacklist")
+    @classmethod
+    def _validate_tool_blacklist(cls, tools: list[str]) -> list[str]:
+        unknown = set(tools) - KNOWN_LLM_TOOL_NAMES
+        if unknown:
+            msg = (
+                "onbekende tool_blacklist items: "
+                f"{sorted(unknown)}; bekend: {sorted(KNOWN_LLM_TOOL_NAMES)}"
+            )
+            raise ValueError(msg)
+        return tools
 
 
 class TeamModel(BaseModel):

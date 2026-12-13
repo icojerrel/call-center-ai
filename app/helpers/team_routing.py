@@ -71,9 +71,9 @@ def agent_display(team: TeamModel, agent_id: str) -> str:
 
 def active_agent_prompt_addon(team: TeamModel, agent_id: str) -> str:
     agent = team.agent_by_id(agent_id)
-    if not agent or not agent.system_prompt_addon:
+    if not agent or not agent.prompt_addon:
         return ""
-    return agent.system_prompt_addon
+    return agent.prompt_addon
 
 
 def team_roster_for_llm(team: TeamModel, current_agent_id: str) -> str:

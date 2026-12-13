@@ -1,7 +1,17 @@
 import pytest
 from pydantic import ValidationError
 
-from app.helpers.config_models.team import AgentRoleEnum, TeamAgentModel, TeamModel
+from app.helpers.config_models.team import (
+    AgentRoleEnum,
+    TeamAgentModel,
+    TeamAgentPolicyModel,
+    TeamModel,
+)
+from app.helpers.team_prompt import team_chat_context
+from app.helpers.team_tools import (
+    effective_tool_blacklist_for_agent,
+    merge_team_tool_blacklist,
+)
 from app.helpers.team_routing import HandoffError, can_handoff, perform_handoff, resolve_active_agent_id
 from app.models.call import CallInitiateModel, CallStateModel
 from app.models.team import HandoffRecordModel
@@ -323,3 +333,104 @@ async def test_handoff_tool_skips_audit_when_disabled(
     )
 
     assert audit_calls == []
+
+
+def test_team_chat_context_includes_fragment() -> None:
+    team = TeamModel(
+        enabled=True,
+        agents=[
+            TeamAgentModel(
+                id="intake",
+                name="Intake",
+                role=AgentRoleEnum.TRIAGE,
+                description="x",
+                entry_point=True,
+                prompt_addon="Kort en bondig.",
+                chat_system_fragment="Fragmentregel voor intake.",
+                handoff_to=[],
+            ),
+        ],
+    )
+    focus, fragment = team_chat_context(team, None)
+    assert "Intake" in focus
+    assert "Kort en bondig." in focus
+    assert "Fragmentregel voor intake." in fragment
+
+
+def test_compliance_blocks_send_sms_by_default() -> None:
+    agent = TeamAgentModel(
+        id="c",
+        name="Compliance",
+        role=AgentRoleEnum.COMPLIANCE,
+        description="x",
+        handoff_to=[],
+    )
+    blocked = effective_tool_blacklist_for_agent(agent)
+    assert "send_sms" in blocked
+
+
+def test_compliance_allow_send_sms_policy_override() -> None:
+    agent = TeamAgentModel(
+        id="c",
+        name="Compliance",
+        role=AgentRoleEnum.COMPLIANCE,
+        description="x",
+        policy=TeamAgentPolicyModel(allow_send_sms=True),
+        handoff_to=[],
+    )
+    blocked = effective_tool_blacklist_for_agent(agent)
+    assert "send_sms" not in blocked
+
+
+def test_per_agent_tool_blacklist_merged_on_call() -> None:
+    team = TeamModel(
+        enabled=True,
+        agents=[
+            TeamAgentModel(
+                id="intake",
+                name="Intake",
+                role=AgentRoleEnum.TRIAGE,
+                description="x",
+                entry_point=True,
+                tool_blacklist=["send_sms"],
+                handoff_to=[],
+            ),
+        ],
+    )
+    call = CallStateModel(
+        initiate=CallInitiateModel(
+            agent_phone_number="+33612345678",  # pyright: ignore
+            bot_company="C",
+            bot_name="B",
+            phone_number="+33611111111",  # pyright: ignore
+        ),
+        voice_id="t",
+    )
+    merged = merge_team_tool_blacklist(team, call, {"end_call"})
+    assert merged == {"end_call", "send_sms"}
+
+
+def test_team_model_rejects_unknown_tool_in_blacklist() -> None:
+    with pytest.raises(ValidationError):
+        TeamAgentModel(
+            id="a",
+            name="A",
+            role=AgentRoleEnum.TRIAGE,
+            description="x",
+            tool_blacklist=["not_a_real_tool"],
+            handoff_to=[],
+        )
+
+
+def test_system_prompt_addon_alias_maps_to_prompt_addon() -> None:
+    agent = TeamAgentModel.model_validate(
+        {
+            "id": "a",
+            "name": "A",
+            "role": "triage",
+            "description": "d",
+            "system_prompt_addon": "legacy addon",
+            "handoff_to": [],
+        }
+    )
+    assert agent.prompt_addon == "legacy addon"

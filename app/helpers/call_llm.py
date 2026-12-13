@@ -28,6 +28,7 @@ from app.helpers.features import (
 )
 from app.helpers.llm_tools import DefaultPlugin
 from app.helpers.llm_tools_team import TeamAwarePlugin
+from app.helpers.team_tools import merge_team_tool_blacklist
 from app.helpers.llm_worker import (
     MaximumTokensReachedError,
     SafetyCheckError,
@@ -470,6 +471,12 @@ async def _generate_chat_completion(  # noqa: PLR0913, PLR0912, PLR0915
     logger.info("Enhancing LLM chat with %s trainings", len(trainings))
     # logger.debug("Trainings: %s", trainings)
 
+    effective_tool_blacklist = merge_team_tool_blacklist(
+        CONFIG.team,
+        call,
+        tool_blacklist,
+    )
+
     # System prompts
     system = CONFIG.prompts.llm.chat_system(
         call=call,
@@ -491,7 +498,7 @@ async def _generate_chat_completion(  # noqa: PLR0913, PLR0912, PLR0915
     if not use_tools:
         logger.warning("Tools disabled for this chat")
     else:
-        tools = await plugins.to_openai(frozenset(tool_blacklist))
+        tools = await plugins.to_openai(frozenset(effective_tool_blacklist))
         # logger.debug("Tools: %s", tools)
 
     # Translate messages to avoid LLM hallucinations
@@ -596,7 +603,7 @@ async def _generate_chat_completion(  # noqa: PLR0913, PLR0912, PLR0915
         await asyncio.gather(
             *[
                 plugins.execute(
-                    blacklist=tool_blacklist,
+                    blacklist=effective_tool_blacklist,
                     tool=tool_call,
                 )
                 for tool_call in tool_calls

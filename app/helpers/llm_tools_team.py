@@ -129,9 +129,7 @@ class TeamAwarePlugin(DefaultPlugin):
 
         next_agent = team.agent_by_id(new_agent_id)
         addon = (
-            next_agent.system_prompt_addon
-            if next_agent and next_agent.system_prompt_addon
-            else ""
+            next_agent.prompt_addon if next_agent and next_agent.prompt_addon else ""
         )
         roster = team_roster_for_llm(team, new_agent_id)
         res = f"Handoff completed to agent '{new_agent_id}'."

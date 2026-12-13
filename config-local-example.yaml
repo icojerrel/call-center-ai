@@ -18,7 +18,10 @@ team:
       role: triage
       entry_point: true
       description: Eerste lijn; intake, identificatie en routering.
-      system_prompt_addon: Houd antwoorden kort; verzamel alleen kerngegevens voor routing.
+      prompt_addon: Houd antwoorden kort; verzamel alleen kerngegevens voor routing.
+      chat_system_fragment: |
+        Je bent de intake-agent. Stel maximaal twee vragen per beurt.
+        Gebruik updated_claim zodra basisfeiten bekend zijn.
       handoff_to:
         - claims-specialist
         - compliance-review
@@ -34,6 +37,10 @@ team:
       name: Noor
       role: compliance
       description: GDPR, fraude en escalaties met auditvereisten.
+      prompt_addon: Geen SMS naar klant tenzij policy.allow_send_sms expliciet true is.
+      tool_blacklist: []
+      policy:
+        allow_send_sms: false
       handoff_to:
         - human-queue
     - id: human-queue
